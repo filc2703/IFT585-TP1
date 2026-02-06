@@ -38,27 +38,35 @@ std::pair<bool, DynamicDataBuffer> PassthroughDataEncoderDecoder::decode(const D
 
 
 //===================================================================
-// Hamming Encoder decoder implementation
+// Hamming Encoder decoder implementation 
 //===================================================================
 HammingDataEncoderDecoder::HammingDataEncoderDecoder()
 {
     // À faire TP1 (si Hamming demandé)
+	//Logger log(std::cout);
+	//log << "Hamming Encoder Decoder created" << std::endl;
 }
 
 HammingDataEncoderDecoder::~HammingDataEncoderDecoder()
 {
     // À faire TP1 (si Hamming demandé)
+	//Logger log(std::cout);
+	//log << "Hamming Encoder Decoder destroyed" << std::endl;
 }
 
 DynamicDataBuffer HammingDataEncoderDecoder::encode(const DynamicDataBuffer& data) const
 {
     // À faire TP1 (si Hamming demandé)
+	//Logger log(std::cout);
+	//log << "Encoding data with Hamming Encoder Decoder" << std::endl;
     return data;
 }
 
 std::pair<bool, DynamicDataBuffer> HammingDataEncoderDecoder::decode(const DynamicDataBuffer& data) const
 {
     // À faire TP1 (si Hamming demandé)
+	//Logger log(std::cout);
+	//log << "Decoding data with Hamming Encoder Decoder" << std::endl;
     return std::pair<bool, DynamicDataBuffer>(true, data);
 }
 
@@ -69,23 +77,53 @@ std::pair<bool, DynamicDataBuffer> HammingDataEncoderDecoder::decode(const Dynam
 //===================================================================
 CRCDataEncoderDecoder::CRCDataEncoderDecoder()
 {
+	//Logger log(std::cout);
+	//log << "CRC Encoder Decoder created" << std::endl;
     // À faire TP1 (si CRC demandé)
 }
 
 CRCDataEncoderDecoder::~CRCDataEncoderDecoder()
 {
+	//Logger log(std::cout);
+	//log << "CRC Encoder Decoder destroyed" << std::endl;
     // À faire TP1 (si CRC demandé)
 }
 
 DynamicDataBuffer CRCDataEncoderDecoder::encode(const DynamicDataBuffer& data) const
 {
     // À faire TP1 (si CRC demandé)
-    return data;
+	//Logger log(std::cout);
+	//log << "Encoding data with CRC Encoder Decoder" << std::endl;
+    //TODO: Coder cette logique -Pseudo code:
+	DynamicDataBuffer out = data;
+	// Calculer le CRC de data et l'ajouter a la fin de out
+	uint32_t crc = calculerCRC(data); // Calculer le CRC de data (uint32_t = 4 octets, à voir si c'est correct comme taille)
+	out.write(crc, out.size()); // Ajouter le CRC a la fin de out
+    return out;
+}
+
+uint32_t CRCDataEncoderDecoder::calculerCRC(const DynamicDataBuffer& data) const
+{
+    // À faire TP1 (si CRC demandé)
+    //Logger log(std::cout);
+    //log << "Calculating CRC for data" << std::endl;
+    return 0; // Retourner le CRC calculé
 }
 
 std::pair<bool, DynamicDataBuffer> CRCDataEncoderDecoder::decode(const DynamicDataBuffer& data) const
 {
     // À faire TP1 (si CRC demandé)
+	//Logger log(std::cout);
+	//log << "Decoding data with CRC Encoder Decoder" << std::endl;
+
+    if (data.size() < sizeof(uint32_t)) {
+        return { false, {} }; //Buffer non valide! on retourne faux
+    }
+
+    //uint32_t payload = Le buffer de Data, sans les 4 octets d'encodage CRC
+
+    //TODO: Vérifier si le CRC correspond à ce qu'on s'attendait comme CRC en fonction de nos données...
+
     return std::pair<bool, DynamicDataBuffer>(true, data);
 }
 

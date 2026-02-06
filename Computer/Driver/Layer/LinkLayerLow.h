@@ -49,6 +49,7 @@ public:
     CRCDataEncoderDecoder();
     ~CRCDataEncoderDecoder();
     DynamicDataBuffer encode(const DynamicDataBuffer& data) const override;
+	uint32_t calculerCRC(const DynamicDataBuffer& data) const;
     std::pair<bool, DynamicDataBuffer> decode(const DynamicDataBuffer& data) const override;
 };
 
