@@ -92,39 +92,94 @@ CRCDataEncoderDecoder::~CRCDataEncoderDecoder()
 DynamicDataBuffer CRCDataEncoderDecoder::encode(const DynamicDataBuffer& data) const
 {
     // À faire TP1 (si CRC demandé)
-	//Logger log(std::cout);
+	Logger log(std::cout);
 	//log << "Encoding data with CRC Encoder Decoder" << std::endl;
     //TODO: Coder cette logique -Pseudo code:
-	DynamicDataBuffer out = data;
+
+    //Buffer de sortie : Taille de la donnée d'entrée + la taille du CRC
+    DynamicDataBuffer out(data.size() + sizeof(uint32_t));
+
+	//Remplir le début du buffer avec les données d'entrée
+	out.write(data.size(), data.data(), 0); 
+
+    log << "Donnees envoyees : " << data.data() << std::endl;
+
 	// Calculer le CRC de data et l'ajouter a la fin de out
-	uint32_t crc = calculerCRC(data); // Calculer le CRC de data (uint32_t = 4 octets, à voir si c'est correct comme taille)
-	out.write(crc, out.size()); // Ajouter le CRC a la fin de out
+	uint32_t crc = calculerCRC(data); // Calculer le CRC de data
+
+	log << "CRC envoyé : " << crc << std::endl;
+	out.write(crc, data.size()); // Ajouter le CRC a la fin de out (décalage de data.size())
     return out;
 }
 
 uint32_t CRCDataEncoderDecoder::calculerCRC(const DynamicDataBuffer& data) const
 {
-    // À faire TP1 (si CRC demandé)
+    //TODO: À faire TP1 (si CRC demandé)
     //Logger log(std::cout);
     //log << "Calculating CRC for data" << std::endl;
-    return 0; // Retourner le CRC calculé
+
+    /*-------------------------------------------------------------------------------------------------------------------------------|
+    // Source du pseudo-code utilisé: https://en.wikipedia.org/wiki/Computation_of_cyclic_redundancy_checks section "Implémentation"-|
+    ---------------------------------------------------------------------------------------------------------------------------------|
+    */
+
+    const uint8_t* payload = data.data(); // Acceder aux octets de data pour calculer le CRC
+	uint32_t size = data.size();
+
+	const uint32_t polynomial = 0xEDB88320; // Polynome utilisé pour le calcul du CRC (standard CRC-32)
+    uint32_t crc = 0xFFFFFFFF; // Initialiser le CRC à une valeur de départ
+
+    // Octet par octet
+    for (uint32_t indiceOctet = 0; indiceOctet < size; indiceOctet++) {
+		crc = crc ^ payload[indiceOctet];  //^ est le XOR bit à bit
+
+        // bit par bit
+        for (int j = 0; j < 8; j++) {
+            if (crc & 1) {
+                crc = (crc >> 1) ^ polynomial;  //
+            }
+            else {
+                crc = crc >> 1;
+            }
+        }
+    }
+
+    return ~crc; // Retourner le CRC calculé
 }
 
 std::pair<bool, DynamicDataBuffer> CRCDataEncoderDecoder::decode(const DynamicDataBuffer& data) const
 {
     // À faire TP1 (si CRC demandé)
-	//Logger log(std::cout);
+	Logger log(std::cout);
 	//log << "Decoding data with CRC Encoder Decoder" << std::endl;
 
     if (data.size() < sizeof(uint32_t)) {
         return { false, {} }; //Buffer non valide! on retourne faux
     }
 
-    //uint32_t payload = Le buffer de Data, sans les 4 octets d'encodage CRC
+	//On va chercher les données brutes reçues sans le CRC
+	uint32_t tailleDonnees = data.size() - sizeof(uint32_t); // Taille des données (data.size()) sans le CRC (sizeof(uint32_t))
+	DynamicDataBuffer payload(tailleDonnees, data.data());
 
-    //TODO: Vérifier si le CRC correspond à ce qu'on s'attendait comme CRC en fonction de nos données...
+	log << "------------RECEPTION DES DONNEES------------" << std::endl;
 
-    return std::pair<bool, DynamicDataBuffer>(true, data);
+    //On récupere les 4 octets de CRC reçus
+	uint32_t crcRecu = data.read<uint32_t>(tailleDonnees);
+
+	//Calculer le CRC des données reçues
+	uint32_t crcCalcule = calculerCRC(payload);
+
+	log << "Donnees reçues : " << payload.data() << std::endl;
+	log << "CRC recu : " << crcRecu << std::endl;
+	log << "CRC calcule : " << crcCalcule << std::endl;
+
+    //Comparaison des deux CRC
+	if (crcCalcule != crcRecu) {
+        return { false, {} }; // Les données sont corrompues, on retourne faux
+    }
+
+	return { true, payload }; // Les données sont valides, on retourne vrai et les données sans le CRC
+
 }
 
 
