@@ -93,8 +93,6 @@ DynamicDataBuffer CRCDataEncoderDecoder::encode(const DynamicDataBuffer& data) c
 {
     // À faire TP1 (si CRC demandé)
 	Logger log(std::cout);
-	//log << "Encoding data with CRC Encoder Decoder" << std::endl;
-    //TODO: Coder cette logique -Pseudo code:
 
     //Buffer de sortie : Taille de la donnée d'entrée + la taille du CRC
     DynamicDataBuffer out(data.size() + sizeof(uint32_t));
@@ -107,7 +105,9 @@ DynamicDataBuffer CRCDataEncoderDecoder::encode(const DynamicDataBuffer& data) c
 	// Calculer le CRC de data et l'ajouter a la fin de out
 	uint32_t crc = calculerCRC(data); // Calculer le CRC de data
 
+    //Log à afficher pour débug
 	log << "CRC envoyé : " << crc << std::endl;
+    log << "--------------ENVOI DES DONNEES--------------" << std::endl;
 	out.write(crc, data.size()); // Ajouter le CRC a la fin de out (décalage de data.size())
     return out;
 }
@@ -175,6 +175,7 @@ std::pair<bool, DynamicDataBuffer> CRCDataEncoderDecoder::decode(const DynamicDa
 
     //Comparaison des deux CRC
 	if (crcCalcule != crcRecu) {
+		log << "Donnees corrompues!" << std::endl;
         return { false, {} }; // Les données sont corrompues, on retourne faux
     }
 
