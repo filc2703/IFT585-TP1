@@ -42,21 +42,21 @@ std::pair<bool, DynamicDataBuffer> PassthroughDataEncoderDecoder::decode(const D
 //===================================================================
 HammingDataEncoderDecoder::HammingDataEncoderDecoder()
 {
-    // À faire TP1 (si Hamming demandé)
+    // ï¿½ faire TP1 (si Hamming demandï¿½)
 	//Logger log(std::cout);
 	//log << "Hamming Encoder Decoder created" << std::endl;
 }
 
 HammingDataEncoderDecoder::~HammingDataEncoderDecoder()
 {
-    // À faire TP1 (si Hamming demandé)
+    // ï¿½ faire TP1 (si Hamming demandï¿½)
 	//Logger log(std::cout);
 	//log << "Hamming Encoder Decoder destroyed" << std::endl;
 }
 
 DynamicDataBuffer HammingDataEncoderDecoder::encode(const DynamicDataBuffer& data) const
 {
-    // À faire TP1 (si Hamming demandé)
+    // ï¿½ faire TP1 (si Hamming demandï¿½)
 	//Logger log(std::cout);
 	//log << "Encoding data with Hamming Encoder Decoder" << std::endl;
     return data;
@@ -64,7 +64,7 @@ DynamicDataBuffer HammingDataEncoderDecoder::encode(const DynamicDataBuffer& dat
 
 std::pair<bool, DynamicDataBuffer> HammingDataEncoderDecoder::decode(const DynamicDataBuffer& data) const
 {
-    // À faire TP1 (si Hamming demandé)
+    // ï¿½ faire TP1 (si Hamming demandï¿½)
 	//Logger log(std::cout);
 	//log << "Decoding data with Hamming Encoder Decoder" << std::endl;
     return std::pair<bool, DynamicDataBuffer>(true, data);
@@ -79,52 +79,108 @@ CRCDataEncoderDecoder::CRCDataEncoderDecoder()
 {
 	//Logger log(std::cout);
 	//log << "CRC Encoder Decoder created" << std::endl;
-    // À faire TP1 (si CRC demandé)
+    // ï¿½ faire TP1 (si CRC demandï¿½)
 }
 
 CRCDataEncoderDecoder::~CRCDataEncoderDecoder()
 {
 	//Logger log(std::cout);
 	//log << "CRC Encoder Decoder destroyed" << std::endl;
-    // À faire TP1 (si CRC demandé)
+    // ï¿½ faire TP1 (si CRC demandï¿½)
 }
 
 DynamicDataBuffer CRCDataEncoderDecoder::encode(const DynamicDataBuffer& data) const
 {
-    // À faire TP1 (si CRC demandé)
-	//Logger log(std::cout);
-	//log << "Encoding data with CRC Encoder Decoder" << std::endl;
-    //TODO: Coder cette logique -Pseudo code:
-	DynamicDataBuffer out = data;
+    // ï¿½ faire TP1 (si CRC demandï¿½)
+	Logger log(std::cout);
+
+    //Buffer de sortie : Taille de la donnï¿½e d'entrï¿½e + la taille du CRC
+    DynamicDataBuffer out(data.size() + sizeof(uint32_t));
+
+	//Remplir le dï¿½but du buffer avec les donnï¿½es d'entrï¿½e
+	out.write(data.size(), data.data(), 0); 
+
+    log << "Donnees envoyees : " << data.data() << std::endl;
+
 	// Calculer le CRC de data et l'ajouter a la fin de out
-	uint32_t crc = calculerCRC(data); // Calculer le CRC de data (uint32_t = 4 octets, à voir si c'est correct comme taille)
-	out.write(crc, out.size()); // Ajouter le CRC a la fin de out
+	uint32_t crc = calculerCRC(data); // Calculer le CRC de data
+
+    //Log ï¿½ afficher pour dï¿½bug
+	log << "CRC envoyï¿½ : " << crc << std::endl;
+    log << "--------------ENVOI DES DONNEES--------------" << std::endl;
+	out.write(crc, data.size()); // Ajouter le CRC a la fin de out (dï¿½calage de data.size())
     return out;
 }
 
 uint32_t CRCDataEncoderDecoder::calculerCRC(const DynamicDataBuffer& data) const
 {
-    // À faire TP1 (si CRC demandé)
+    //TODO: ï¿½ faire TP1 (si CRC demandï¿½)
     //Logger log(std::cout);
     //log << "Calculating CRC for data" << std::endl;
-    return 0; // Retourner le CRC calculé
+
+    /*-------------------------------------------------------------------------------------------------------------------------------|
+    // Source du pseudo-code utilisï¿½: https://en.wikipedia.org/wiki/Computation_of_cyclic_redundancy_checks section "Implï¿½mentation"-|
+    ---------------------------------------------------------------------------------------------------------------------------------|
+    */
+
+    const uint8_t* payload = data.data(); // Acceder aux octets de data pour calculer le CRC
+	uint32_t size = data.size();
+
+	const uint32_t polynomial = 0xEDB88320; // Polynome utilisï¿½ pour le calcul du CRC (standard CRC-32)
+    uint32_t crc = 0xFFFFFFFF; // Initialiser le CRC ï¿½ une valeur de dï¿½part
+
+    // Octet par octet
+    for (uint32_t indiceOctet = 0; indiceOctet < size; indiceOctet++) {
+		crc = crc ^ payload[indiceOctet];  //^ est le XOR bit ï¿½ bit
+
+        // bit par bit
+        for (int j = 0; j < 8; j++) {
+            if (crc & 1) {
+                crc = (crc >> 1) ^ polynomial;  //
+            }
+            else {
+                crc = crc >> 1;
+            }
+        }
+    }
+
+    return ~crc; // Retourner le CRC calculÃ© (~ inverse la chaine de bit)
 }
 
 std::pair<bool, DynamicDataBuffer> CRCDataEncoderDecoder::decode(const DynamicDataBuffer& data) const
 {
-    // À faire TP1 (si CRC demandé)
-	//Logger log(std::cout);
+    // ï¿½ faire TP1 (si CRC demandï¿½)
+	Logger log(std::cout);
 	//log << "Decoding data with CRC Encoder Decoder" << std::endl;
 
     if (data.size() < sizeof(uint32_t)) {
         return { false, {} }; //Buffer non valide! on retourne faux
     }
 
-    //uint32_t payload = Le buffer de Data, sans les 4 octets d'encodage CRC
+	//On va chercher les donnï¿½es brutes reï¿½ues sans le CRC
+	uint32_t tailleDonnees = data.size() - sizeof(uint32_t); // Taille des donnï¿½es (data.size()) sans le CRC (sizeof(uint32_t))
+	DynamicDataBuffer payload(tailleDonnees, data.data());
 
-    //TODO: Vérifier si le CRC correspond à ce qu'on s'attendait comme CRC en fonction de nos données...
+	log << "------------RECEPTION DES DONNEES------------" << std::endl;
 
-    return std::pair<bool, DynamicDataBuffer>(true, data);
+    //On rï¿½cupere les 4 octets de CRC reï¿½us
+	uint32_t crcRecu = data.read<uint32_t>(tailleDonnees);
+
+	//Calculer le CRC des donnï¿½es reï¿½ues
+	uint32_t crcCalcule = calculerCRC(payload);
+
+	log << "Donnees reï¿½ues : " << payload.data() << std::endl;
+	log << "CRC recu : " << crcRecu << std::endl;
+	log << "CRC calcule : " << crcCalcule << std::endl;
+
+    //Comparaison des deux CRC
+	if (crcCalcule != crcRecu) {
+		log << "Donnees corrompues!" << std::endl;
+        return { false, {} }; // Les donnï¿½es sont corrompues, on retourne faux
+    }
+
+	return { true, payload }; // Les donnï¿½es sont valides, on retourne vrai et les donnï¿½es sans le CRC
+
 }
 
 

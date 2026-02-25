@@ -13,6 +13,7 @@
 #include <queue>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 class Configuration;
 class NetworkDriver;
@@ -72,11 +73,38 @@ private:
     std::thread m_senderThread;
     std::thread m_receiverThread;
 
+    // Etat d'envoi (fenetre) pour le protocole a reprises multiples
+    NumberSequence m_ackExpected = 0;        // Premiere trame non acquittee
+    NumberSequence m_nextFrameToSend = 0;    // Prochaine trame a envoyer
+    NumberSequence m_nBuffered = 0;          // Nombre de trames dans la fenetre
+
+    std::vector<Frame> m_outBuffer;          // Tampon circulaire des trames envoyees
+    std::vector<size_t> m_outTimers;         // Minuteurs de retransmission par trame
+
+    // Numero d'ACK a piggybacker dans les prochaines trames sortantes
+    NumberSequence m_nextAckToSend = 0;
+
+    // Etat de reception (fenetre) pour le protocole a reprises multiples
+    NumberSequence m_frameExpected = 0;      // Prochaine trame attendue
+    NumberSequence m_tooFar = 0;             // Bord superieur de la fenetre de reception
+    std::vector<bool> m_arrived;             // Indique quelles trames ont ete recues
+    std::vector<Frame> m_inBuffer;           // Tampon circulaire des trames recues
+
+    bool m_nakSent = false;                  // Est-ce qu'un NAK est deja en attente
+    size_t m_ackTimerID = Timer::InvalidTimerID; // Minuteur pour l'envoi d'un ACK seul
+
+    // Adresse MAC du pair principal (scenario simple a un destinataire a la fois)
+    MACAddress m_peerAddress;
+
     void receiverCallback();
     void senderCallback();
 
     bool canSendData(const Frame& data) const;
     bool between(NumberSequence value, NumberSequence first, NumberSequence last) const;
+
+    // Utilitaires pour l'arithmetique circulaire sur les numeros de sequence
+    NumberSequence inc(NumberSequence value) const;
+    NumberSequence dec(NumberSequence value) const;
 
     void sendAck(const MACAddress& to, NumberSequence ackNumber);
     void sendNak(const MACAddress& to, NumberSequence nakNumber);
