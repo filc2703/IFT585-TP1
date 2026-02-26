@@ -22,24 +22,6 @@ LinkLayer::LinkLayer(NetworkDriver* driver, const Configuration& config)
     m_maximumSequence = m_maximumBufferedFrameCount * 2 - 1;
     m_ackTimeout = m_transmissionTimeout / 4;
     m_timers = std::make_unique<Timer>();
-
-    // Initialisation de l'etat de la fenetre d'envoi
-    m_ackExpected = 0;
-    m_nextFrameToSend = 0;
-    m_nBuffered = 0;
-    m_nextAckToSend = 0;
-
-    m_outBuffer.resize(m_maximumBufferedFrameCount);
-    m_outTimers.assign(m_maximumBufferedFrameCount, Timer::InvalidTimerID);
-
-    // Initialisation de l'etat de la fenetre de reception
-    m_frameExpected = 0;
-    m_tooFar = m_maximumBufferedFrameCount; // Fenetre [0, W)
-    m_arrived.assign(m_maximumBufferedFrameCount, false);
-    m_inBuffer.resize(m_maximumBufferedFrameCount);
-
-    m_nakSent = false;
-    m_ackTimerID = Timer::InvalidTimerID;
 }
 
 LinkLayer::~LinkLayer()
@@ -171,18 +153,6 @@ bool LinkLayer::between(NumberSequence value, NumberSequence first, NumberSequen
     return ((first <= value) && (value < last)) || ((last < first) && (first <= value)) || ((value < last) && (last < first));
 }
 
-// Incremente un numero de sequence en arithmetique circulaire
-NumberSequence LinkLayer::inc(NumberSequence value) const
-{
-    return static_cast<NumberSequence>((value + 1u) % (m_maximumSequence + 1u));
-}
-
-// Decremente un numero de sequence en arithmetique circulaire
-NumberSequence LinkLayer::dec(NumberSequence value) const
-{
-    return (value == 0u) ? m_maximumSequence : static_cast<NumberSequence>(value - 1u);
-}
-
 // Envoit un evenement de communication pour indiquer a l'envoi d'envoyer un ACK
 // L'evenement contiendra l'adresse a qui il faut envoyer un ACK et le numero du ACK
 void LinkLayer::sendAck(const MACAddress& to, NumberSequence ackNumber)
@@ -305,7 +275,7 @@ void LinkLayer::receiveData(Frame data)
     // Si la couche est pleine, la trame est perdue. Elle devra etre envoye a nouveau par l'emetteur
     if (canReceiveDataFromPhysicalLayer(data))
     {
-        // Est-ce que la trame reçue est pour nous?
+        // Est-ce que la trame re\E7ue est pour nous?
         if (data.Destination == m_address || data.Destination.isMulticast())
         {
             m_receivingQueue.push(data);
@@ -324,160 +294,30 @@ MACAddress LinkLayer::arp(const Packet& packet) const
 // Fonction qui fait l'envoi des trames et qui gere la fenetre d'envoi
 void LinkLayer::senderCallback()
 {
+    // \C0 faire TP2
+    // Remplacer le code suivant qui ne fait qu'envoyer les trames dans l'ordre re\E7u sans validation
+    // afin d'ex\E9cuter le protocole \E0 fen\EAtre demand\E9 dans l'\E9nonc\E9.
+    
+    // Passtrough \E0 remplacer (TP2)
+    NumberSequence nextID = 0;
     while (m_executeSending)
     {
-        // 1) Traiter les evenements d'envoi en attente
-        Event ev = getNextSendingEvent();
-        if (ev.Type != EventType::INVALID)
-        {
-            switch (ev.Type)
-            {
-            case EventType::SEND_ACK_REQUEST:
-                {
-                    // Envoi d'un ACK seul
-                    Frame ackFrame;
-                    ackFrame.Destination = ev.Address;
-                    ackFrame.Source = m_address;
-                    ackFrame.Ack = static_cast<NumberSequence>(ev.Number);
-                    ackFrame.NumberSeq = 0;
-                    ackFrame.Size = static_cast<uint32_t>(FrameType::ACK);
-                    // Donnees vides
-                    sendFrame(ackFrame);
-                    break;
-                }
-
-            case EventType::SEND_NAK_REQUEST:
-                {
-                    // Envoi d'un NAK seul
-                    Frame nakFrame;
-                    nakFrame.Destination = ev.Address;
-                    nakFrame.Source = m_address;
-                    nakFrame.Ack = static_cast<NumberSequence>(ev.Number);
-                    nakFrame.NumberSeq = 0;
-                    nakFrame.Size = static_cast<uint32_t>(FrameType::NAK);
-                    sendFrame(nakFrame);
-                    break;
-                }
-
-            case EventType::ACK_RECEIVED:
-                {
-                    // ACK recu pour les trames deja envoyees
-                    NumberSequence ackNo = static_cast<NumberSequence>(ev.Number);
-
-                    // Met a jour le prochain ACK a piggybacker
-                    m_nextAckToSend = static_cast<NumberSequence>(ev.Next);
-
-                    // Fait avancer la fenetre tant que l'ACK est dans la fenetre courante
-                    if (m_nBuffered > 0 &&
-                        between(ackNo, m_ackExpected, m_nextFrameToSend))
-                    {
-                        // ackNo reconnait toutes les trames jusqu'a ackNo inclusivement
-                        while (m_nBuffered > 0 &&
-                               between(m_ackExpected, m_ackExpected, ackNo) )
-                        {
-                            size_t idx = m_ackExpected % m_maximumBufferedFrameCount;
-                            if (m_outTimers[idx] != Timer::InvalidTimerID)
-                            {
-                                m_timers->removeTimer(m_outTimers[idx]);
-                                m_outTimers[idx] = Timer::InvalidTimerID;
-                            }
-
-                            m_nBuffered--;
-                            m_ackExpected = inc(m_ackExpected);
-
-                            if (m_ackExpected == inc(ackNo))
-                            {
-                                break;
-                            }
-                        }
-                    }
-                    break;
-                }
-
-            case EventType::NAK_RECEIVED:
-                {
-                    // Redemande de retransmission d'une trame specifique
-                    NumberSequence nakNo = static_cast<NumberSequence>(ev.Number);
-                    if (m_nBuffered > 0 &&
-                        between(nakNo, m_ackExpected, m_nextFrameToSend))
-                    {
-                        size_t idx = nakNo % m_maximumBufferedFrameCount;
-                        Frame& frame = m_outBuffer[idx];
-
-                        // Redemarre le minuteur pour cette trame
-                        if (m_outTimers[idx] != Timer::InvalidTimerID)
-                        {
-                            m_timers->removeTimer(m_outTimers[idx]);
-                        }
-                        m_outTimers[idx] = startTimeoutTimer(nakNo);
-
-                        sendFrame(frame);
-                    }
-                    break;
-                }
-
-            case EventType::SEND_TIMEOUT:
-                {
-                    // Timeout pour la retransmission d'une trame
-                    NumberSequence seq = static_cast<NumberSequence>(ev.Number);
-                    if (m_nBuffered > 0 &&
-                        between(seq, m_ackExpected, m_nextFrameToSend))
-                    {
-                        size_t idx = seq % m_maximumBufferedFrameCount;
-                        Frame& frame = m_outBuffer[idx];
-
-                        // Redemarre le minuteur
-                        m_outTimers[idx] = startTimeoutTimer(seq);
-                        sendFrame(frame);
-                    }
-                    break;
-                }
-
-            default:
-                break;
-            }
-
-            // Retour au debut de la boucle apres traitement d'un evenement
-            continue;
-        }
-
-        // 2) Aucun evenement : tenter d'envoyer une nouvelle trame si la fenetre n'est pas pleine
-        if (m_driver->getNetworkLayer().dataReady() &&
-            m_nBuffered < m_maximumBufferedFrameCount)
+        // Est-ce qu'on doit envoyer des donnees
+        if (m_driver->getNetworkLayer().dataReady())
         {
             Packet packet = m_driver->getNetworkLayer().getNextData();
-
-            // Dans ce simulateur, on ne gere qu'un pair principal a la fois
-            if (m_nBuffered == 0)
-            {
-                m_peerAddress = arp(packet);
-            }
-
             Frame frame;
             frame.Destination = arp(packet);
             frame.Source = m_address;
-            frame.NumberSeq = m_nextFrameToSend;
-            frame.Ack = m_nextAckToSend; // Piggyback eventuel
+            frame.NumberSeq = nextID++;
             frame.Data = Buffering::pack<Packet>(packet);
-            frame.Size = static_cast<uint32_t>(frame.Data.size()); // Trame de donnees
+            frame.Size = (uint16_t)frame.Data.size();
 
-            size_t idx = frame.NumberSeq % m_maximumBufferedFrameCount;
-            m_outBuffer[idx] = frame;
-
-            // Demarre le minuteur de retransmission pour cette trame
-            m_outTimers[idx] = startTimeoutTimer(frame.NumberSeq);
-
+            // On envoit la trame. Si la trame n'est pas envoye, c'est qu'on veut arreter le simulateur
             if (!sendFrame(frame))
             {
-                // Le simulateur veut s'arreter
                 return;
             }
-
-            ++m_nBuffered;
-            m_nextFrameToSend = inc(m_nextFrameToSend);
-
-            // On vient de piggybacker un ACK, on peut annuler un ACK seul en attente
-            notifyStopAckTimers(m_peerAddress);
         }
     }
 }
@@ -485,128 +325,17 @@ void LinkLayer::senderCallback()
 // Fonction qui s'occupe de la reception des trames
 void LinkLayer::receiverCallback()
 {
+    // \C0 faire TP2
+    // Remplacer le code suivant qui ne fait que recevoir les trames dans l'ordre re\E7u sans validation
+    // afin d'ex\E9cuter le protocole \E0 fen\EAtre demand\E9 dans l'\E9nonc\E9.
+    
+    // Passtrough \E0 remplacer (TP2)
     while (m_executeReceiving)
-    {
-        // 1) Traiter les evenements de reception (ACK timeout, arret de timer, ...)
-        Event ev = getNextReceivingEvent();
-        if (ev.Type != EventType::INVALID)
+    {        
+        if (m_receivingQueue.canRead<Frame>())
         {
-            switch (ev.Type)
-            {
-            case EventType::ACK_TIMEOUT:
-                {
-                    // Aucun piggyback possible, on doit envoyer un ACK seul
-                    NumberSequence ackNo = static_cast<NumberSequence>(ev.Number);
-                    if (m_ackTimerID != Timer::InvalidTimerID && ev.TimerID == m_ackTimerID)
-                    {
-                        sendAck(m_peerAddress, ackNo);
-                        m_ackTimerID = Timer::InvalidTimerID;
-                    }
-                    break;
-                }
-
-            case EventType::STOP_ACK_TIMER_REQUEST:
-                {
-                    // Le thread d'envoi a piggybacke un ACK, on peut annuler le timer
-                    if (m_ackTimerID != Timer::InvalidTimerID)
-                    {
-                        stopAckTimer(m_ackTimerID);
-                        m_ackTimerID = Timer::InvalidTimerID;
-                    }
-                    break;
-                }
-
-            default:
-                break;
-            }
-
-            continue;
-        }
-
-        // 2) Aucun evenement : verifier s'il y a une trame recue de la couche liaison basse
-        if (!m_receivingQueue.canRead<Frame>())
-        {
-            continue;
-        }
-
-        Frame frame = m_receivingQueue.pop<Frame>();
-
-        // Premiere trame entrante : memorise l'adresse du pair
-        if (m_nBuffered == 0 && m_frameExpected == 0)
-        {
-            m_peerAddress = frame.Source;
-        }
-
-        // Trame ACK seule
-        if (frame.Size == static_cast<uint32_t>(FrameType::ACK))
-        {
-            // Informe le thread d'envoi de l'ACK recu
-            NumberSequence ackNo = static_cast<NumberSequence>(frame.Ack);
-            NumberSequence piggybackAck = dec(m_frameExpected);
-            notifyACK(frame, piggybackAck);
-            continue;
-        }
-
-        // Trame NAK seule
-        if (frame.Size == static_cast<uint32_t>(FrameType::NAK))
-        {
-            notifyNAK(frame);
-            continue;
-        }
-
-        // Trame de donnees : traiter la partie ACK (piggyback) d'abord
-        {
-            NumberSequence piggybackAck = dec(m_frameExpected);
-            notifyACK(frame, piggybackAck);
-        }
-
-        NumberSequence seq = frame.NumberSeq;
-
-        // Verifier si la trame est dans la fenetre de reception [frameExpected, tooFar)
-        if (between(seq, m_frameExpected, m_tooFar))
-        {
-            size_t idx = seq % m_maximumBufferedFrameCount;
-            if (!m_arrived[idx])
-            {
-                m_arrived[idx] = true;
-                m_inBuffer[idx] = frame;
-            }
-
-            if (seq == m_frameExpected)
-            {
-                // Livrer toutes les trames consecutives a la couche reseau
-                for (;;)
-                {
-                    size_t deliverIdx = m_frameExpected % m_maximumBufferedFrameCount;
-                    if (!m_arrived[deliverIdx])
-                    {
-                        break;
-                    }
-
-                    Packet p = Buffering::unpack<Packet>(m_inBuffer[deliverIdx].Data);
-                    m_driver->getNetworkLayer().receiveData(p);
-
-                    m_arrived[deliverIdx] = false;
-                    m_frameExpected = inc(m_frameExpected);
-                    m_tooFar = inc(m_tooFar);
-                }
-
-                m_nakSent = false;
-            }
-            else if (!m_nakSent)
-            {
-                // Trame hors ordre, on signale un trou avec un NAK
-                sendNak(frame.Source, m_frameExpected);
-                m_nakSent = true;
-            }
-
-            // Demarre / redemarre le minuteur pour l'envoi d'un ACK positif
-            NumberSequence ackNo = dec(m_frameExpected);
-            m_ackTimerID = startAckTimer(m_ackTimerID, ackNo);
-        }
-        else
-        {
-            // Trame hors fenetre : ignorer les donnees, mais l'ACK piggybacke a deja ete notifie plus haut
+            Frame frame = m_receivingQueue.pop<Frame>();
+            m_driver->getNetworkLayer().receiveData(Buffering::unpack<Packet>(frame.Data));
         }
     }
 }

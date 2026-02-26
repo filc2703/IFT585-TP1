@@ -144,7 +144,7 @@ uint32_t CRCDataEncoderDecoder::calculerCRC(const DynamicDataBuffer& data) const
         }
     }
 
-    return ~crc; // Retourner le CRC calculé (~ inverse la chaine de bit)
+    return ~crc; // Retourner le CRC calcul�
 }
 
 std::pair<bool, DynamicDataBuffer> CRCDataEncoderDecoder::decode(const DynamicDataBuffer& data) const
