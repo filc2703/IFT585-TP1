@@ -305,7 +305,7 @@ void LinkLayer::receiveData(Frame data)
     // Si la couche est pleine, la trame est perdue. Elle devra etre envoye a nouveau par l'emetteur
     if (canReceiveDataFromPhysicalLayer(data))
     {
-        // Est-ce que la trame reçue est pour nous?
+        // Est-ce que la trame reï¿½ue est pour nous?
         if (data.Destination == m_address || data.Destination.isMulticast())
         {
             m_receivingQueue.push(data);
@@ -368,12 +368,25 @@ void LinkLayer::senderCallback()
                     m_nextAckToSend = static_cast<NumberSequence>(ev.Next);
 
                     // Fait avancer la fenetre tant que l'ACK est dans la fenetre courante
-                    if (m_nBuffered > 0 &&
-                        between(ackNo, m_ackExpected, m_nextFrameToSend))
+                    if (m_nBuffered > 0 && between(ackNo, m_ackExpected, m_nextFrameToSend))
                     {
+                        while (m_ackExpected != inc(ackNo))
+                        {
+                            size_t idx = m_ackExpected % m_maximumBufferedFrameCount;
+
+                            if (m_outTimers[idx] != Timer::InvalidTimerID)
+                            {
+                                m_timers->removeTimer(m_outTimers[idx]);
+                                m_outTimers[idx] = Timer::InvalidTimerID;
+                            }
+
+                            m_nBuffered--;
+                            m_ackExpected = inc(m_ackExpected);
+                        }
+
+                        /*
                         // ackNo reconnait toutes les trames jusqu'a ackNo inclusivement
-                        while (m_nBuffered > 0 &&
-                               between(m_ackExpected, m_ackExpected, ackNo) )
+                        while (m_nBuffered > 0 && between(m_ackExpected, m_ackExpected, ackNo) )
                         {
                             size_t idx = m_ackExpected % m_maximumBufferedFrameCount;
                             if (m_outTimers[idx] != Timer::InvalidTimerID)
@@ -390,6 +403,7 @@ void LinkLayer::senderCallback()
                                 break;
                             }
                         }
+                        */
                     }
                     break;
                 }
@@ -526,16 +540,22 @@ void LinkLayer::receiverCallback()
         // 2) Aucun evenement : verifier s'il y a une trame recue de la couche liaison basse
         if (!m_receivingQueue.canRead<Frame>())
         {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
             continue;
         }
 
         Frame frame = m_receivingQueue.pop<Frame>();
 
+        // Toujours memoriser l'adresse du pair (important pour ACK_TIMEOUT)
+        m_peerAddress = frame.Source;
+
+        /*
         // Premiere trame entrante : memorise l'adresse du pair
         if (m_nBuffered == 0 && m_frameExpected == 0)
         {
             m_peerAddress = frame.Source;
         }
+        */
 
         // Trame ACK seule
         if (frame.Size == static_cast<uint32_t>(FrameType::ACK))
