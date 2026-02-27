@@ -383,27 +383,6 @@ void LinkLayer::senderCallback()
                             m_nBuffered--;
                             m_ackExpected = inc(m_ackExpected);
                         }
-
-                        /*
-                        // ackNo reconnait toutes les trames jusqu'a ackNo inclusivement
-                        while (m_nBuffered > 0 && between(m_ackExpected, m_ackExpected, ackNo) )
-                        {
-                            size_t idx = m_ackExpected % m_maximumBufferedFrameCount;
-                            if (m_outTimers[idx] != Timer::InvalidTimerID)
-                            {
-                                m_timers->removeTimer(m_outTimers[idx]);
-                                m_outTimers[idx] = Timer::InvalidTimerID;
-                            }
-
-                            m_nBuffered--;
-                            m_ackExpected = inc(m_ackExpected);
-
-                            if (m_ackExpected == inc(ackNo))
-                            {
-                                break;
-                            }
-                        }
-                        */
                     }
                     break;
                 }
